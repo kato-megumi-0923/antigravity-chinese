@@ -91,6 +91,77 @@ test('2.35 sentence case setting titles and split plan labels localize without c
   assert.equal(document.querySelector('[data-testid="user-input-step"]').textContent, 'Prevent sleep');
 });
 
+test('2.35.2 localizes the shared free-tier quota notice only in its UI', async t => {
+  const source = 'Free users and Google AI Plus users receive the minimum base limits on Antigravity. You can upgrade to Google AI Pro or above to receive higher rate limits.';
+  const translated = '免费用户和 Google AI Plus 用户适用 Antigravity 的最低基础额度。升级至 Google AI Pro 或更高档位可提高请求速率上限。';
+  const changed = source.replace('Google AI Plus', 'another plan');
+  const { document } = await fixture(t, `
+    <div class="settings-modal-container">
+      <div id="plan" class="font-medium">Your plan: Antigravity Starter Quota</div>
+      <span id="account-notice" class="text-sm text-muted-foreground whitespace-pre-wrap">${source}</span>
+    </div>
+    <div data-testid="model-selector-panel">
+      <div class="sticky bottom-0"><div class="text-secondary-foreground">
+        <span id="menu-notice">${source}</span>
+        <span id="changed">${changed}</span>
+        <a href="https://example.com/plans">View plans</a>
+      </div></div>
+    </div>
+    <div id="ordinary"><span>${source}</span></div>
+    <div data-testid="user-input-step">${source}</div>`);
+  const text = selector => document.querySelector(selector).textContent;
+  assert.equal(text('#account-notice'), translated);
+  assert.equal(text('#menu-notice'), translated);
+  assert.equal(text('#plan'), '当前方案：Antigravity Starter Quota');
+  assert.equal(text('#changed'), changed);
+  assert.equal(text('#ordinary'), source);
+  assert.equal(text('[data-testid="user-input-step"]'), source);
+  assert.equal(document.querySelector('[data-testid="model-selector-panel"] a').getAttribute('href'), 'https://example.com/plans');
+});
+
+test('2.35.2 localizes Ultra settings without changing the plan, credits balance or account controls', async t => {
+  const notice = 'You can upgrade to a higher Google AI Ultra plan to receive the highest rate limits.';
+  const description = 'Permanently delete your remote conversations, projects, scheduled tasks, connected plugins and settings. Data in the desktop app and your Google account are not affected.';
+  const { document, window } = await fixture(t, `
+    <div class="settings-modal-container">
+      <span class="font-medium">Your plan: Google AI Ultra</span>
+      <span id="account-notice" class="text-sm text-muted-foreground whitespace-pre-wrap">${notice}</span>
+      <div><div><div><span id="balance">Available AI credits: 1,250.50</span></div></div>
+        <div class="shrink-0"><a href="https://antigravity.google/g1-credits?example">Get More AI Credits</a></div>
+      </div>
+      <div data-testid="orchestrator-mode">
+        <span>Model selection</span>
+        <span>Default uses server-managed routing and Orchestrator quota. Custom pins specific models for orchestration and execution.</span>
+        <div role="radiogroup" aria-label="Orchestrator model selection">
+          <button role="radio" aria-checked="true" data-value="default">Default</button>
+          <button role="radio" aria-checked="false" data-value="custom">Custom</button>
+        </div>
+      </div>
+      <div id="remote-data">
+        <span>Delete all Remote Agents data</span><span>${description}</span>
+        <button data-testid="delete-all-user-data-button" disabled>Delete All Data</button>
+      </div>
+    </div>
+    <div id="outside">${notice}</div>`);
+  const get = id => document.getElementById(id);
+  assert.equal(document.querySelector('.font-medium').textContent, '当前方案：Google AI Ultra');
+  assert.equal(get('account-notice').textContent, '你可以升级至更高档位的 Google AI Ultra 方案，获得最高的请求速率上限。');
+  assert.equal(get('outside').textContent, notice);
+  assert.equal(get('balance').textContent, '可用 AI 积分：1,250.50');
+  assert.equal(document.querySelector('a').getAttribute('href'), 'https://antigravity.google/g1-credits?example');
+  assert.equal(document.querySelector('[role="radiogroup"]').getAttribute('aria-label'), '编排器模型选择');
+  assert.equal(document.querySelector('[data-value="default"]').getAttribute('aria-checked'), 'true');
+  assert.equal(document.querySelector('[data-value="custom"]').getAttribute('aria-checked'), 'false');
+  assert.equal(document.querySelector('[data-testid="orchestrator-mode"] > span').textContent, '模型选择');
+  assert.match(document.querySelector('[data-testid="orchestrator-mode"] > span:nth-child(2)').textContent, /^默认模式由服务器分配模型/);
+  assert.equal(get('remote-data').firstElementChild.textContent, '删除所有远程智能体数据');
+  assert.match(get('remote-data').children[1].textContent, /^永久删除你的远程会话/);
+  assert.equal(get('remote-data').lastElementChild.disabled, true);
+  get('balance').firstChild.data = 'Available AI credits: 950';
+  await settle(window);
+  assert.equal(get('balance').textContent, '可用 AI 积分：950');
+});
+
 test('2.35 queued status and locked permission labels translate without changing task names', async t => {
   const { document, window } = await fixture(t, `
     <button data-testid="permissions-selector-trigger" aria-disabled="true"
@@ -112,6 +183,44 @@ test('2.35 queued status and locked permission labels translate without changing
   await settle(window);
   assert.equal(status.textContent, '正在等待 Default and Local');
   assert.equal(status.title, '正在等待 Default and Local');
+});
+
+test('2.35.2 model selector notes translate while preserving model labels and authored content', async t => {
+  const { document, window } = await fixture(t, `
+    <button id="main-model" data-testid="model-selector-trigger" data-model-label="Gemini 4 Hydrogen High"
+      aria-label="Select model, current: Gemini 4 Hydrogen High. Applies to /btw and messages sent after this turn">
+      <span>Gemini 4 Hydrogen High</span>
+    </button>
+    <button id="side-model" data-testid="model-selector-trigger" data-model-label="Settings. Preview"
+      aria-label="Select model, current: Settings. Preview. Applies to messages sent after this turn">
+      <span>Settings. Preview</span>
+    </button>
+    <div role="tooltip"><div class="opacity-70">Applies to /btw and messages sent after this turn</div></div>
+    <div class="prose">
+      <span>Applies to messages sent after this turn</span>
+      <button id="outside" aria-label="Select model, current: Settings"></button>
+    </div>`);
+  const main = document.querySelector('#main-model');
+  const side = document.querySelector('#side-model');
+  assert.equal(main.getAttribute('aria-label'), '选择模型，当前：Gemini 4 Hydrogen High。适用于 /btw 旁路提问和本轮结束后发送的消息');
+  assert.equal(side.getAttribute('aria-label'), '选择模型，当前：Settings. Preview。适用于本轮结束后发送的消息');
+  assert.equal(side.firstElementChild.textContent, 'Settings. Preview');
+  assert.equal(document.querySelector('[role="tooltip"]').textContent, '适用于 /btw 旁路提问和本轮结束后发送的消息');
+  assert.equal(document.querySelector('#outside').getAttribute('aria-label'), 'Select model, current: Settings');
+
+  main.setAttribute('aria-label', 'Select model, current: Gemini 4 Hydrogen High');
+  await settle(window);
+  assert.equal(main.getAttribute('aria-label'), '选择模型，当前：Gemini 4 Hydrogen High');
+
+  main.dataset.modelLabel = 'New';
+  await settle(window);
+  assert.equal(main.getAttribute('aria-label'), 'Select model, current: Gemini 4 Hydrogen High');
+
+  const prose = document.querySelector('.prose');
+  prose.append(side);
+  await settle(window);
+  assert.equal(side.getAttribute('aria-label'), 'Select model, current: Settings. Preview. Applies to messages sent after this turn');
+  assert.equal(prose.querySelector('span').textContent, 'Applies to messages sent after this turn');
 });
 
 test('2.34 conversation permission presets translate labels and accessible names without changing values or authored text', async t => {
@@ -488,6 +597,187 @@ function settle(window) {
   return new Promise(resolve => window.setTimeout(resolve, 40));
 }
 
+test('2.35 browser toolbar and tab menu localize fixed text and preserve security summaries', async t => {
+  const { document } = await fixture(t, `
+    <button data-testid="webview-url-bar-inspect-button" title="Inspect element to comment" aria-label="Inspect element to comment"></button>
+    <button data-testid="webview-url-bar-screenshot" title="Add screenshot to conversation" aria-label="Add screenshot to conversation"></button>
+    <button data-testid="url-security-indicator" title="View site information" aria-label="example.test. View site information"></button>
+    <div role="menu">
+      <button data-testid="close-other-tabs"><span class="truncate">Close Other Tabs</span></button>
+      <button data-testid="close-tabs-to-the-left"><span class="truncate">Close Tabs to the Left</span></button>
+      <button data-testid="close-tabs-to-the-right"><span class="truncate">Close Tabs to the Right</span></button>
+    </div>
+    <p data-testid="user-input-step">Add screenshot to conversation</p>`);
+  const get = id => document.querySelector('[data-testid="' + id + '"]');
+  assert.equal(get('webview-url-bar-inspect-button').title, '检查元素并添加评论');
+  assert.equal(get('webview-url-bar-screenshot').getAttribute('aria-label'), '将截图添加到会话');
+  assert.equal(get('url-security-indicator').title, '查看网站信息');
+  assert.equal(get('url-security-indicator').getAttribute('aria-label'), 'example.test。查看网站信息');
+  assert.deepEqual([...document.querySelectorAll('[role="menu"] .truncate')].map(el => el.textContent),
+    ['关闭其他标签页', '关闭左侧标签页', '关闭右侧标签页']);
+  assert.equal(get('user-input-step').textContent, 'Add screenshot to conversation');
+});
+
+test('2.35 side question drafts translate without rewriting submitted titles or model badges', async t => {
+  const { document, window } = await fixture(t, `
+    <button id="draft-tab" data-tab-id="side_question__draft" title="New Side Question">
+      <div class="whitespace-nowrap" title="New Side Question">New Side Question</div>
+    </button>
+    <button id="named-tab" data-tab-id="side_question__conversation" title="New Side Question">
+      <div class="whitespace-nowrap" title="New Side Question">New Side Question</div>
+    </button>
+    <span id="draft-header" data-testid="side-question-tab-header-title" title="New Side Question">New Side Question</span>
+    <span data-testid="side-question-tab-header-title">
+      <span data-testid="side-question-tab-header-prefix">Side Question: </span>
+      <span id="name" data-testid="side-question-tab-header-name">Settings</span>
+    </span>
+    <div data-testid="side-question-tab-empty"><span>Ask a side question without interrupting the main conversation</span></div>
+    <div data-testid="model-selector-panel">
+      <button class="agy-overlay-item"><span class="flex min-w-0 flex-1 items-center gap-1.5 truncate">
+        <span data-testid="model-selector-effort-group">Gemini 4 Hydrogen</span>
+        <span>High</span>
+        <div class="bg-secondary opacity-70 flex items-center gap-1 rounded-full px-1.5 text-sm"><span id="model-tag">New</span></div>
+      </span></button>
+      <button data-testid="model-selector-orchestrator" data-model-label="Orchestrator">
+        <span>Orchestrator</span>
+        <span data-testid="model-selector-orchestrator-model">Gemini 4 Neon Extra High</span>
+        <div class="bg-secondary opacity-70 flex items-center gap-1 rounded-full px-1.5 text-sm"><span id="orchestrator-badge">New</span></div>
+      </button>
+      <button data-testid="orchestrator-picker-default">Default (Gemini Pro)</button>
+      <button data-testid="orchestrator-picker-row" data-model-label="Settings">Settings</button>
+    </div>
+    <button id="action">New</button>`);
+  const get = id => document.getElementById(id);
+  assert.equal(get('draft-tab').textContent.trim(), '新建旁路提问');
+  assert.equal(get('draft-tab').title, '新建旁路提问');
+  assert.equal(get('draft-header').textContent, '新建旁路提问');
+  assert.equal(get('named-tab').textContent.trim(), 'New Side Question');
+  assert.equal(get('named-tab').title, 'New Side Question');
+  assert.equal(get('name').textContent, 'Settings');
+  assert.equal(document.querySelector('[data-testid="side-question-tab-empty"] span').textContent, '发起旁路提问，不打断主会话');
+  assert.equal(get('model-tag').textContent, '新建');
+  assert.equal(get('orchestrator-badge').textContent, '新建');
+  assert.equal(document.querySelector('[data-testid="model-selector-orchestrator-model"]').textContent, 'Gemini 4 Neon Extra High');
+  assert.equal(document.querySelector('[data-testid="orchestrator-picker-default"]').textContent, '默认（Gemini Pro）');
+  assert.equal(document.querySelector('[data-testid="orchestrator-picker-row"]').textContent, '设置');
+  assert.equal(get('action').textContent, '新建');
+  get('model-tag').textContent = 'New';
+  await settle(window);
+  assert.equal(get('model-tag').textContent, '新建');
+});
+
+test('2.35.2 active side question chrome translates with original quotes and controls', async t => {
+  const pending = 'Cannot continue as a new conversation while side question is running';
+  const { document, window } = await fixture(t, `
+    <div role="tooltip" id="promote-tip">${pending}</div>
+    <div role="tooltip" id="stop-tip">Stop Side Question</div>
+    <button data-testid="side-question-tab-promote" disabled aria-label="Continue as a new conversation"></button>
+    <button data-testid="side-question-tab-stop" aria-label="Stop side question"></button>
+    <div data-testid="side-question-tab-conversation">
+      <div data-testid="user-input-step">
+        <button class="agy-user-bubble-header" data-testid="side-question-origin" title="Started during “Settings”"
+          aria-label="Started during “Settings”. Show in main conversation">
+          <span class="shrink-0">Started during</span>
+          <span class="min-w-0 flex-1 truncate text-secondary-foreground">“Settings”</span>
+          <span class="shrink-0 font-medium text-secondary-foreground">Show</span>
+        </button>
+        <span id="user-message">Show</span>
+      </div>
+      <button data-testid="tool-group-collapsible">
+        <span>Running review</span><span data-testid="tool-group-elapsed" data-screenshot-volatile>4m 47s</span>
+      </button>
+      <li data-testid="step-plan-item" data-status="in_progress">
+        <span class="min-w-0 truncate text-base" title="Settings">Settings</span><span>In progress</span>
+      </li>
+    </div>`);
+  const button = document.querySelector('[data-testid="side-question-origin"]');
+  assert.equal(document.getElementById('promote-tip').textContent, '旁路提问运行期间无法在新会话中继续');
+  assert.equal(document.getElementById('stop-tip').textContent, '停止旁路提问');
+  assert.equal(document.querySelector('[data-testid="side-question-tab-promote"]').disabled, true);
+  assert.equal(document.querySelector('[data-testid="side-question-tab-promote"]').getAttribute('aria-label'), '在新会话中继续');
+  assert.equal(document.querySelector('[data-testid="side-question-tab-stop"]').getAttribute('aria-label'), '停止旁路提问');
+  assert.deepEqual([...button.children].map(el => el.textContent), ['发起于', '“Settings”', '查看']);
+  assert.equal(button.title, '发起于“Settings”');
+  assert.equal(button.getAttribute('aria-label'), '发起于“Settings”。在主会话中查看');
+  assert.equal(document.getElementById('user-message').textContent, 'Show');
+  assert.equal(document.querySelector('[data-testid="tool-group-collapsible"] > span').textContent, 'Running review');
+  assert.equal(document.querySelector('[data-testid="tool-group-elapsed"]').textContent, '4 分钟 47 秒');
+  const step = document.querySelector('[data-testid="step-plan-item"]');
+  assert.equal(step.dataset.status, 'in_progress');
+  assert.equal(step.firstElementChild.textContent, 'Settings');
+  assert.equal(step.firstElementChild.title, 'Settings');
+  assert.equal(step.lastElementChild.textContent, '进行中');
+  button.title = 'Started from the subagent conversation';
+  button.setAttribute('aria-label', 'Started from the subagent conversation. Show in subagent conversation');
+  button.children[0].firstChild.data = 'Started from';
+  button.children[1].firstChild.data = 'the subagent conversation';
+  await settle(window);
+  assert.deepEqual([...button.children].map(el => el.textContent), ['来源于', '子智能体会话', '查看']);
+  assert.equal(button.title, '来源于子智能体会话');
+  assert.equal(button.getAttribute('aria-label'), '来源于子智能体会话。在子智能体会话中查看');
+});
+
+test('2.36 floating composer translates controls and tracks draft visibility without changing drafts', async t => {
+  const { document, window } = await fixture(t, `
+    <div data-testid="aux-pane-floating-composer" aria-label="Conversation input">
+      <button data-testid="aux-pane-floating-composer-trigger" aria-labelledby="preview" aria-expanded="false">
+        <span id="preview" class="opacity-60">Ask anything</span>
+        <span data-testid="aux-pane-floating-composer-comment-badge" data-count="1"><span id="comments">1<!-- --> Comment</span></span>
+        <span data-testid="aux-pane-floating-composer-attachment-badge" data-count="2"><span id="attachments">2<span> Attached</span></span></span>
+      </button>
+      <button id="record" data-testid="aux-pane-floating-composer-mic" aria-label="Record Audio"></button>
+      <button id="status" data-testid="aux-pane-floating-composer-status" data-status-kind="task"
+        title="2 tasks running" aria-label="2 tasks running — restore split view"><span>2 tasks running</span></button>
+      <button id="working" data-testid="aux-pane-floating-composer-status" data-status-kind="working"
+        title="Settings" aria-label="Settings — restore split view"><span>Settings</span></button>
+    </div>`);
+  const get = id => document.getElementById(id);
+  assert.equal(get('preview').textContent, '问点什么');
+  assert.equal(get('preview').parentElement.getAttribute('aria-expanded'), 'false');
+  assert.equal(get('preview').parentElement.getAttribute('aria-labelledby'), 'preview');
+  assert.equal(get('record').getAttribute('aria-label'), '录制音频');
+  assert.equal(get('comments').textContent, '1 条评论');
+  assert.equal(get('attachments').textContent, '2 个附件');
+  const status = get('status');
+  assert.notEqual(status.textContent, '2 tasks running');
+  assert.equal(status.title, status.textContent);
+  assert.equal(status.getAttribute('aria-label'), status.textContent + '，恢复分栏视图');
+  assert.equal(status.dataset.statusKind, 'task');
+  assert.equal(get('working').textContent, 'Settings');
+  assert.equal(get('working').title, 'Settings');
+  assert.equal(get('working').getAttribute('aria-label'), 'Settings，恢复分栏视图');
+
+  get('preview').className = 'opacity-90';
+  get('comments').firstChild.data = '5';
+  await settle(window);
+  assert.equal(get('preview').textContent, 'Ask anything');
+  assert.equal(get('comments').textContent, '5 条评论');
+  get('preview').className = 'opacity-60';
+  await settle(window);
+  assert.equal(get('preview').textContent, '问点什么');
+});
+
+test('2.36 cloud automation authorization and organization controls preserve names and disabled state', async t => {
+  const namedConsent = 'Connect an account for Save, Google Calendar so the agent can run automations.';
+  const { document } = await fixture(t, `
+    <div data-testid="remote-automation-oauth-consent-callout">
+      <span id="consent">${namedConsent}</span>
+      <button data-testid="remote-automation-authorize-credentials" disabled>Refreshing credentials...</button>
+    </div>
+    <span id="outside">${namedConsent}</span>
+    <button disabled aria-label="Marketplace" title="The plugin marketplace is disabled by your organization.">Marketplace</button>
+    <aside role="alert">Organization prepaid wallet is empty</aside>`);
+  assert.equal(document.getElementById('consent').textContent, '请为 Save, Google Calendar 连接账号，以便智能体运行自动化任务。');
+  assert.equal(document.getElementById('outside').textContent, namedConsent);
+  const button = document.querySelector('[data-testid="remote-automation-authorize-credentials"]');
+  assert.equal(button.textContent, '正在刷新凭据…');
+  assert.equal(button.disabled, true);
+  const market = document.querySelector('[title]');
+  assert.equal(market.title, '你的组织已停用插件市场。');
+  assert.equal(market.disabled, true);
+  assert.equal(document.querySelector('[role="alert"]').textContent, '组织预付钱包余额不足');
+});
+
 async function fixture(t, html, options = {}) {
   const dom = new JSDOM('<!doctype html><body>' + html + '</body>', {
     runScripts: 'outside-only',
@@ -586,6 +876,109 @@ test('side-question chrome translates without rewriting the question, answer or 
   assert.equal(document.querySelector('[data-testid="side-question-panel"] > button').textContent, '旁路提问');
   assert.equal(document.querySelector('.selection-quote-popup button').textContent, '提问 /btw');
   assert.equal(document.querySelector('[data-testid="user-input-step"]').textContent, 'Ask /btw');
+});
+
+test('2.35.2 work and tool summaries preserve the collapse state and quoted text', async t => {
+  const { window, document } = await fixture(t, `
+    <div data-testid="agent-response"><div data-step-list>
+      <button data-testid="worked-for-collapsible" aria-expanded="false"><span>Worked for 1m</span></button>
+      <button data-testid="tool-group-collapsible" aria-expanded="false"
+        aria-label="Explored file, ran commands, edited files">
+        <span title="Explored file, ran commands, edited files">Explored file, ran commands, edited files</span>
+      </button>
+      <div class="prose"><button><span>Worked for 1m</span></button><span>Explored file, ran commands, edited files</span></div>
+    </div></div>`);
+  const work = document.querySelector('[data-testid="worked-for-collapsible"]');
+  const tools = document.querySelector('[data-testid="tool-group-collapsible"]');
+  const summary = tools.firstElementChild;
+  assert.equal(work.textContent, '已运行 1 分钟');
+  assert.equal(summary.textContent, '已浏览文件、已运行命令、已编辑文件');
+  assert.equal(summary.title, summary.textContent);
+  assert.equal(tools.getAttribute('aria-label'), summary.textContent);
+  assert.equal(work.getAttribute('aria-expanded'), 'false');
+  assert.equal(tools.getAttribute('aria-expanded'), 'false');
+  assert.equal(document.querySelector('.prose button').textContent, 'Worked for 1m');
+  assert.equal(document.querySelector('.prose > span').textContent, 'Explored file, ran commands, edited files');
+  tools.setAttribute('aria-expanded', 'true');
+  tools.setAttribute('aria-label', 'Explored example.md');
+  summary.textContent = summary.title = 'Explored example.md';
+  await settle(window);
+  assert.equal(tools.getAttribute('aria-expanded'), 'true');
+  assert.equal(summary.textContent, 'Explored example.md');
+  assert.equal(summary.title, summary.textContent);
+  assert.equal(tools.getAttribute('aria-label'), summary.textContent);
+});
+
+test('2.35.2 browser popovers translate status, preserving host, certificate and file data', async t => {
+  const { window, document, translate } = await fixture(t, `
+    <button data-testid="url-security-indicator" data-security-level="secure"
+      aria-label="Connection is secure. View site information"> </button>
+    <div data-testid="url-security-popover">
+      <span data-testid="url-security-host">Settings</span>
+      <span data-testid="url-security-summary">Connection is secure</span>
+      <span>Your information (for example, passwords or credit card numbers) is private when it is sent to this site.</span>
+      <span id="certificate-label">Certificate is valid</span>
+      <dl data-testid="url-security-certificate"><dt>Issued to</dt><dd>Settings</dd><dt>Issued by</dt><dd>Open</dd>
+      <dt>Valid until</dt><dd>Unknown</dd><dt>Protocol</dt><dd>TLS 1.3</dd></dl>
+      <span id="warning" class="text-secondary-foreground leading-relaxed"></span>
+      <span id="failed" class="text-error">Could not clear site data for example.test.</span>
+      <span id="cert-error" class="text-error">The certificate was rejected (NET::ERR_CERT_INVALID).</span>
+    </div>
+    <div data-testid="webview-downloads-empty">No recent downloads</div>
+    <div data-testid="webview-download-item" data-download-state="interrupted">
+      <button title="Settings" aria-label="Open Settings" data-testid="webview-download-open">
+        <span data-testid="webview-download-filename">Settings</span></button>
+      <button title="Show in folder" aria-label="Show Settings in folder" data-testid="webview-download-show-in-folder"></button>
+      <span data-testid="webview-download-status">Interrupted</span>
+    </div>
+    <div class="prose"><span>Connection is secure</span></div>`);
+  const warning = document.querySelector('#warning');
+  warning.append('Clearing cookies and site data for ', 'Settings', ' may sign you out of this site.');
+  translate(warning);
+  const indicator = document.querySelector('[data-testid="url-security-indicator"]');
+  assert.equal(indicator.getAttribute('aria-label'), '连接安全。查看网站信息');
+  assert.equal(indicator.dataset.securityLevel, 'secure');
+  assert.equal(document.querySelector('[data-testid="url-security-summary"]').textContent, '连接安全');
+  assert.equal(document.querySelector('#certificate-label').textContent, '证书有效');
+  assert.equal(document.querySelector('#cert-error').textContent, '证书已被拒绝（NET::ERR_CERT_INVALID）。');
+  assert.equal(document.querySelector('[data-testid="url-security-host"]').textContent, 'Settings');
+  assert.deepEqual([...document.querySelectorAll('dd')].map(el => el.textContent), ['Settings', 'Open', '未知', 'TLS 1.3']);
+  assert.deepEqual([...document.querySelectorAll('dt')].map(el => el.textContent), ['颁发给', '颁发者', '有效期至', '协议']);
+  assert.equal(warning.textContent, '清除 Settings 的 Cookie 和网站数据后，你可能需要重新登录该网站。');
+  assert.equal(warning.childNodes[1].nodeValue, 'Settings');
+  warning.childNodes[1].nodeValue = 'Local';
+  await settle(window);
+  assert.equal(warning.textContent, '清除 Local 的 Cookie 和网站数据后，你可能需要重新登录该网站。');
+  assert.equal(document.querySelector('#failed').textContent, '无法清除 example.test 的网站数据。');
+  assert.equal(document.querySelector('[data-testid="webview-downloads-empty"]').textContent, '暂无最近的下载');
+  assert.equal(document.querySelector('[data-testid="webview-download-status"]').textContent, '已中断');
+  assert.equal(document.querySelector('[data-testid="webview-download-item"]').dataset.downloadState, 'interrupted');
+  const file = document.querySelector('[data-testid="webview-download-open"]');
+  assert.equal(file.title, 'Settings');
+  assert.equal(file.textContent.trim(), 'Settings');
+  assert.equal(file.getAttribute('aria-label'), '打开 Settings');
+  assert.equal(document.querySelector('[data-testid="webview-download-show-in-folder"]').getAttribute('aria-label'), '在文件夹中显示 Settings');
+  assert.equal(document.querySelector('.prose span').textContent, 'Connection is secure');
+});
+
+test('2.35.2 user-message clock localizes without changing the same text in the message', async t => {
+  const { window, document } = await fixture(t, `
+    <div data-testid="user-input-step">
+      <div data-testid="user-message-content"><span>31m ago</span></div>
+      <div data-testid="user-message-actions" data-no-scroll-jump>
+        <span id="clock" data-screenshot-volatile="true" data-tooltip-id="timestamp-1" class="whitespace-nowrap">31m ago</span>
+      </div>
+    </div>`);
+  const clock = document.querySelector('#clock');
+  const message = document.querySelector('[data-testid="user-message-content"]');
+  assert.equal(clock.textContent, '31分钟前');
+  assert.equal(message.textContent, '31m ago');
+  clock.firstChild.nodeValue = 'about 1h ago';
+  await settle(window);
+  assert.equal(clock.textContent, '约 1小时前');
+  message.append(clock);
+  await settle(window);
+  assert.equal(clock.textContent, 'about 1h ago');
 });
 
 test('relative clocks translate only UI timestamps, including updates and reparenting', async t => {
@@ -1670,4 +2063,24 @@ test('2.31 download approvals and voice cards distinguish controls from generate
   assert.equal(document.querySelector('[data-testid="voice-transcript-summary-pending"]').textContent, '正在总结通话…');
   assert.equal(document.querySelector('[data-project-id]').textContent, 'Settings');
   assert.equal(document.querySelector('[data-testid="gcp-project-combobox-trigger"]').getAttribute('aria-label'), '展开或收起 Google Cloud 项目列表');
+});
+
+test('2.35.2 Google Drive link title warnings and /btw empty input prompt translate without touching user content', async t => {
+  const { document } = await fixture(t, `
+    <div role="alert" id="btw-hint">Enter a side question after /btw</div>
+    <div role="dialog" aria-labelledby="drive-title">
+      <h2 id="drive-title">Couldn't load Google Drive link title</h2>
+      <p id="drive-denied">You don't have access to this Google Drive file, so its title couldn't be added. The link was kept as-is.</p>
+      <p id="drive-timeout">Timed out fetching the Google Drive file's title. The link was kept as-is.</p>
+      <p id="drive-failed">Couldn't fetch the Google Drive file's title. The link was kept as-is.</p>
+    </div>
+    <div data-testid="user-input-step"><span>Enter a side question after /btw</span></div>
+    <pre><code>Couldn't load Google Drive link title</code></pre>`);
+  assert.equal(document.querySelector('#btw-hint').textContent, '请在 /btw 后输入旁路提问内容');
+  assert.equal(document.querySelector('#drive-title').textContent, '无法加载 Google Drive 链接标题');
+  assert.equal(document.querySelector('#drive-denied').textContent, '您没有权限访问此 Google Drive 文件，因此未能添加标题，链接已按原样保留。');
+  assert.equal(document.querySelector('#drive-timeout').textContent, '获取 Google Drive 文件标题超时，链接已按原样保留。');
+  assert.equal(document.querySelector('#drive-failed').textContent, '无法获取此 Google Drive 文件的标题，链接已按原样保留。');
+  assert.equal(document.querySelector('[data-testid="user-input-step"] span').textContent, 'Enter a side question after /btw');
+  assert.equal(document.querySelector('pre code').textContent, "Couldn't load Google Drive link title");
 });

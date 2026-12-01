@@ -2,7 +2,7 @@
 
 基于 yiheng8023/antigravity-chinese 的个人维护分支，针对实际使用中发现的漏译补充词库和界面匹配规则。
 
-当前源码版本 **v3.3.63**，维护目标为 **Antigravity App 2.35.0 / VS Code 扩展 1.13.0**。本版更新 CodeRabbit、Levels.fyi 和 Zapier 三条插件市场短介绍的译文，并补充 macOS 桌面更新验签失败时的恢复步骤。
+当前源码版本 **v3.3.67**，维护目标为 **Antigravity App 2.36.0 / VS Code 扩展 1.13.0**。本版补译悬浮输入栏、应用菜单、组织插件策略和云端自动化授权提示。
 
 这是社区开源项目，提供桌面客户端与 VS Code 扩展的本地中文补丁、备份还原，以及可选的中文交互插件。Google 官方及合作伙伴目录中已核实的短介绍，在市场、精选、已安装、详情和设置中复用同一译文。插件名、发布者提供的命令与技能说明、自定义内容和未匹配的完整字段按原文显示。界面与安装验证见 [2.35.0 维护记录](docs/maintenance/antigravity-2.35.0.md)。Linux 便携路径支持见 [Linux 便携安装维护记录](docs/maintenance/linux-portable-install.md)。
 
@@ -20,9 +20,9 @@ VS Code 扩展更新会覆盖本地汉化。更新扩展后请重新执行 `node
 
 | 组件 | 实现 | 当前验证范围 |
 | --- | --- | --- |
-| Antigravity App | ASAR preload、原生菜单和弹窗文本补丁；版本备份与还原 | Windows x64 2.35.0 安装、重复安装、还原与外置文件核验。Linux x64 2.33.0 的安装验证见便携安装记录 |
+| Antigravity App | ASAR preload、原生菜单和弹窗文本补丁；版本备份与还原 | Windows x64 2.36.0 的原版前端核对、界面回归和安装副本验证。Linux x64 2.33.0 的安装验证见便携安装记录 |
 | VS Code 扩展 | 清单、原生菜单和通知翻译、Webview 本地代理、独立备份/还原 | Windows 1.13.0 安装、重复安装、还原与界面检查见 [1.13.0 维护记录](docs/maintenance/antigravity-2.33.1.md) |
-| 社区中文插件 | 中文交互规则与维护诊断技能 | 可选安装；不代表 Google 官方插件 |
+| 社区中文插件 | 中文交互规则与维护诊断技能 | 由 antigravity-chinese 社区维护，可选安装 |
 | 独立 IDE、其他 IDE 扩展 | 尚无专用汉化安装器 | 不声明已适配 |
 | Antigravity CLI | 保留官方原生行为 | 不修改 CLI 二进制或终端界面 |
 
@@ -62,6 +62,8 @@ node cli.js help
 node cli.js install --path "<安装目录或 app.asar>"
 node cli.js install:vscode --path "<扩展目录>"
 ```
+
+在 Linux 的 VS Code Server 环境中，`install:vscode`、`status:vscode` 和 `restore:vscode` 也会探测 `~/.vscode-server/extensions`。两处都安装了扩展时，默认选 `~/.vscode/extensions`。处理远端副本时可在远端终端用 `--path` 指定实际扩展目录。
 
 Linux 解压版支持自动探测 `~/Applications/Portable`、`~/Applications` 和汉化工具同级目录下的 `Antigravity`、`antigravity` 或对应架构的官方解压目录（`Antigravity-x64` 或 `Antigravity-arm64`）。多个安装目录共存时，传入 `--path` 指定要处理的副本。
 
